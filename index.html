@@ -143,7 +143,7 @@
 /* ===================== À PERSONNALISER ===================== */
 var CONFIG = {
   // URL de ton script Google (voir README.md, étape 2) :
-  scriptUrl: "https://script.google.com/macros/s/AKfycbwy3gfwt54n_vh2-6qnGQkSlQulcx6MnPfhnYf1r58R/exec",
+  scriptUrl: "https://script.google.com/macros/s/AKfycbxKNpg3AnnKSpY3lVrjnD9MjaWp2mUP_POvVbjyBp8V1N5TclHl4-6GkH_6kltAHBhHBA/exec",
   tailleMaxMo: 30,         // taille max d'un fichier envoyé (ne pas dépasser 35)
   tailleImagePx: 2560,     // les photos sont réduites à cette taille (côté le plus long)
   envoisSimultanes: 4      // nombre de fichiers envoyés en même temps
@@ -292,6 +292,11 @@ var CONFIG = {
   function post(payload) {
     // Pas d'en-tête Content-Type : requête "simple", sans souci CORS avec Google
     return fetch(CONFIG.scriptUrl, { method: "POST", body: JSON.stringify(payload), redirect: "follow" })
+      .catch(function (e) {
+        // Si Internet marche, c'est presque toujours un souci de déploiement du script Google
+        var err = new Error("Impossible de joindre le script Google (vérifie l'URL /exec et l'accès « Tout le monde »)");
+        err.network = true; throw err;
+      })
       .then(function (r) { return r.text(); })
       .then(function (txt) {
         var data;
@@ -337,7 +342,7 @@ var CONFIG = {
     var first = message
       ? postWithRetry({ prenom: prenom, nom: nom, message: message }, 3)
           .then(function () { messageEl.value = ""; }, function (err) {
-            msgOk = false; lastError = err && err.server ? err.message : "Problème de connexion";
+            msgOk = false; lastError = err && (err.server || err.network) ? err.message : "Problème de connexion";
           })
           .then(step)
       : Promise.resolve();
@@ -365,7 +370,7 @@ var CONFIG = {
           item.statusEl.className = "status ok"; item.statusEl.textContent = "✓ Envoyée";
         }, function (err) {
           fail++; item.rm.disabled = false;
-          lastError = err && err.server ? err.message : "Problème de connexion";
+          lastError = err && (err.server || err.network) ? err.message : "Problème de connexion";
           item.statusEl.className = "status err"; item.statusEl.textContent = "Échec – " + lastError;
           if (window.console) console.error(err);
         })
