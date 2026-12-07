@@ -144,7 +144,9 @@
 var CONFIG = {
   // URL de ton script Google (voir README.md, étape 2) :
   scriptUrl: "https://script.google.com/macros/s/AKfycbwy3gfwt54n_vh2-6qnGQkSlQulcx6MnPfhnYf1r58R/exec",
-  tailleMaxMo: 30          // taille max d'un fichier (ne pas dépasser 35)
+  tailleMaxMo: 30,         // taille max d'un fichier envoyé (ne pas dépasser 35)
+  tailleImagePx: 2560,     // les photos sont réduites à cette taille (côté le plus long)
+  envoisSimultanes: 4      // nombre de fichiers envoyés en même temps
 };
 /* =========================================================== */
 
@@ -210,7 +212,9 @@ var CONFIG = {
     var meta = document.createElement("div"); meta.className = "meta";
     var name = document.createElement("div"); name.className = "name"; name.textContent = file.name;
     var status = document.createElement("div"); status.className = "status";
-    var tooBig = file.size > CONFIG.tailleMaxMo * 1024 * 1024;
+    // Les photos seront réduites avant l'envoi : seule la taille des vidéos compte ici
+    var isImage = /^image\//.test(file.type) || /\.(heic|heif|jpe?g|png|gif|webp)$/i.test(file.name);
+    var tooBig = !isImage && file.size > CONFIG.tailleMaxMo * 1024 * 1024;
     status.textContent = tooBig ? "Trop lourd (max " + CONFIG.tailleMaxMo + " Mo)" : formatSize(file.size);
     if (tooBig) status.className = "status err";
     meta.appendChild(name); meta.appendChild(status);
@@ -240,26 +244,69 @@ var CONFIG = {
 
   function formatSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + " Mo" : Math.round(b / 1024) + " Ko"; }
 
-  function toBase64(file) {
+  function toBase64(blob) {
     return new Promise(function (res, rej) {
       var r = new FileReader();
       r.onload = function () { var s = String(r.result); res(s.slice(s.indexOf(",") + 1)); };
       r.onerror = function () { rej(r.error); };
-      r.readAsDataURL(file);
+      r.readAsDataURL(blob);
     });
   }
+
+  // Réduit les photos à CONFIG.tailleImagePx (largement assez pour un diaporama en 4K)
+  // → 5 à 20 fois plus léger, donc envoi beaucoup plus rapide.
+  // Si le navigateur ne sait pas lire l'image (ex. HEIC sur PC), on envoie l'original.
+  function compress(file) {
+    return new Promise(function (resolve) {
+      if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type) || !window.URL) return resolve(null);
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var max = CONFIG.tailleImagePx;
+          var w = img.naturalWidth, h = img.naturalHeight;
+          var scale = Math.min(1, max / Math.max(w, h));
+          // Déjà petite et légère : inutile de la retoucher
+          if (scale === 1 && file.size < 1.5 * 1048576) { URL.revokeObjectURL(url); return resolve(null); }
+          var c = document.createElement("canvas");
+          c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+          var ctx = c.getContext("2d");
+          ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); // PNG transparents
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          c.toBlob(function (blob) {
+            resolve(blob && blob.size < file.size ? blob : null);
+          }, "image/jpeg", 0.88);
+        } catch (e) { URL.revokeObjectURL(url); resolve(null); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    });
+  }
+
+  function jpgName(name) { return name.replace(/\.[^.]+$/, "") + ".jpg"; }
+
+  function ServerError(m) { this.message = m; this.server = true; }
+  ServerError.prototype = Object.create(Error.prototype);
 
   function post(payload) {
     // Pas d'en-tête Content-Type : requête "simple", sans souci CORS avec Google
     return fetch(CONFIG.scriptUrl, { method: "POST", body: JSON.stringify(payload), redirect: "follow" })
-      .then(function (r) { return r.json(); })
-      .then(function (data) { if (!data.ok) throw new Error(data.error || "Erreur"); return data; });
+      .then(function (r) { return r.text(); })
+      .then(function (txt) {
+        var data;
+        try { data = JSON.parse(txt); }
+        catch (e) { throw new ServerError("Le script Google n'est pas accessible publiquement (déploiement : « Qui a accès » doit être « Tout le monde »)."); }
+        if (!data.ok) throw new ServerError("Erreur du script Google : " + (data.error || "inconnue"));
+        return data;
+      });
   }
 
+  // On ne réessaie que les coupures réseau, pas les erreurs du script (inutile et ça fait perdre du temps)
   function postWithRetry(payload, tries) {
     return post(payload).catch(function (err) {
-      if (tries <= 1) throw err;
-      return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return postWithRetry(payload, tries - 1); });
+      if (err.server || tries <= 1) throw err;
+      return new Promise(function (r) { setTimeout(r, 1000); }).then(function () { return postWithRetry(payload, tries - 1); });
     });
   }
 
@@ -284,12 +331,14 @@ var CONFIG = {
     bar.style.display = "block"; barFill.style.width = "0";
     setMsg("Envoi en cours… garde la page ouverte 🙏", "");
 
-    var ok = 0, fail = 0, n = 0, msgOk = true;
+    var ok = 0, fail = 0, n = 0, msgOk = true, lastError = "";
     function step() { n++; barFill.style.width = (n / total * 100) + "%"; }
 
     var first = message
       ? postWithRetry({ prenom: prenom, nom: nom, message: message }, 3)
-          .then(function () { messageEl.value = ""; }, function () { msgOk = false; })
+          .then(function () { messageEl.value = ""; }, function (err) {
+            msgOk = false; lastError = err && err.server ? err.message : "Problème de connexion";
+          })
           .then(step)
       : Promise.resolve();
 
@@ -298,27 +347,34 @@ var CONFIG = {
       if (!queue.length) return Promise.resolve();
       var item = queue.shift();
       item.rm.disabled = true;
-      item.statusEl.className = "status"; item.statusEl.textContent = "Envoi…";
-      return toBase64(item.file)
+      item.statusEl.className = "status"; item.statusEl.textContent = "Préparation…";
+      var name = item.file.name, type = item.file.type || "application/octet-stream";
+      return compress(item.file)
+        .then(function (small) {
+          var blob = item.file;
+          if (small) { blob = small; name = jpgName(name); type = "image/jpeg"; }
+          if (blob.size > CONFIG.tailleMaxMo * 1048576) throw new ServerError("Fichier trop lourd (max " + CONFIG.tailleMaxMo + " Mo)");
+          item.statusEl.textContent = "Envoi… (" + formatSize(blob.size) + ")";
+          return toBase64(blob);
+        })
         .then(function (b64) {
-          return postWithRetry({
-            prenom: prenom, nom: nom, name: item.file.name,
-            type: item.file.type || "application/octet-stream", file: b64
-          }, 3);
+          return postWithRetry({ prenom: prenom, nom: nom, name: name, type: type, file: b64 }, 2);
         })
         .then(function () {
           item.done = true; ok++;
           item.statusEl.className = "status ok"; item.statusEl.textContent = "✓ Envoyée";
         }, function (err) {
           fail++; item.rm.disabled = false;
-          item.statusEl.className = "status err"; item.statusEl.textContent = "Échec – réessaie";
+          lastError = err && err.server ? err.message : "Problème de connexion";
+          item.statusEl.className = "status err"; item.statusEl.textContent = "Échec – " + lastError;
           if (window.console) console.error(err);
         })
         .then(function () { step(); return worker(); });
     }
 
-    // Le mot d'abord (il crée le dossier de la personne), puis 2 photos à la fois
-    first.then(function () { return Promise.all([worker(), worker()]); }).then(function () {
+    var workers = [first];
+    for (var w = 0; w < CONFIG.envoisSimultanes; w++) workers.push(worker());
+    Promise.all(workers).then(function () {
       busy = false;
       prenomEl.disabled = nomEl.disabled = false;
       refresh();
@@ -328,7 +384,7 @@ var CONFIG = {
         if (message) parts.push("ton petit mot est bien reçu");
         setMsg("Merci " + prenom + " ! " + parts.join(" et ") + " 💖 Tu peux en ajouter d'autres.", "ok");
       } else {
-        setMsg("Certains envois ont échoué (" + (fail + (msgOk ? 0 : 1)) + "). Vérifie ta connexion et clique à nouveau sur « Envoyer ».", "err");
+        setMsg((fail + (msgOk ? 0 : 1)) + " envoi(s) en échec : " + lastError + " — Clique à nouveau sur « Envoyer » pour réessayer.", "err");
       }
     });
   });
