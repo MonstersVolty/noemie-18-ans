@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#fdf6f0">
+<meta name="format-detection" content="telephone=no">
+<title>Les 18 ans de Noémie – Envoie tes photos</title>
+<meta property="og:title" content="Les 18 ans de Noémie 🎉">
+<meta property="og:description" content="Envoie tes photos pour le diaporama surprise !">
+<style>
+  :root {
+    --bg: #fdf6f0;
+    --card: #ffffff;
+    --ink: #2b2230;
+    --muted: #7a6f7f;
+    --accent: #d9486b;
+    --accent-soft: #fbe3ea;
+    --ok: #2f9e6a;
+    --err: #c0392b;
+    --line: #eadfe4;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main {
+    max-width: 640px; margin: 0 auto;
+    padding: 32px max(16px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  header { text-align: center; margin-bottom: 24px; }
+  .badge { display: inline-block; font-weight: 800; font-size: 56px; line-height: 1; color: var(--accent); letter-spacing: -2px; }
+  h1 { font-size: 26px; margin: 10px 0 8px; }
+  header p { color: var(--muted); margin: 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px; box-shadow: 0 4px 18px rgba(0,0,0,.04);
+  }
+  label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 15px; }
+  /* 16px minimum : évite le zoom automatique sur iPhone */
+  input[type=text], textarea {
+    width: 100%; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px;
+    font: inherit; font-size: 16px; background: #fff; color: var(--ink);
+    -webkit-appearance: none; appearance: none;
+  }
+  input[type=text]:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 90px; }
+  .field { margin-bottom: 18px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 420px) { .row { grid-template-columns: 1fr; gap: 0; } .row .field { margin-bottom: 18px; } }
+  .hint { font-weight: 400; color: var(--muted); font-size: 13px; }
+  /* Le vrai <input file> est posé sur la zone : fonctionne partout (iOS, Android, navigateurs intégrés) */
+  .drop {
+    position: relative; border: 2px dashed var(--accent); border-radius: 14px; background: var(--accent-soft);
+    padding: 28px 16px; text-align: center; transition: background .15s;
+  }
+  .drop.over { background: #f7cdd9; }
+  .drop strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  .drop span { color: var(--muted); font-size: 14px; }
+  .drop input[type=file] {
+    position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0;
+  }
+  .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ul.list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+  ul.list:empty { display: none; }
+  ul.list li { display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+  .thumb {
+    width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: #f1ecee; flex: none;
+    display: flex; align-items: center; justify-content: center; font-size: 20px;
+  }
+  .meta { flex: 1; min-width: 0; }
+  .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status { font-size: 12px; color: var(--muted); }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .remove { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 8px 10px; min-width: 40px; min-height: 40px; }
+  .remove:disabled { visibility: hidden; }
+  button.send {
+    width: 100%; margin-top: 6px; padding: 15px; border: 0; border-radius: 12px;
+    background: var(--accent); color: #fff; font: inherit; font-weight: 700; font-size: 17px; cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+  }
+  button.send:disabled { opacity: .5; cursor: not-allowed; }
+  .progress { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 14px; display: none; }
+  .progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .msg { margin-top: 14px; text-align: center; font-weight: 600; }
+  .msg.ok { color: var(--ok); }
+  .msg.err { color: var(--err); }
+  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="badge">18</div>
+    <h1>Les 18 ans de Noémie 🎉</h1>
+    <p>On prépare un diaporama surprise ! Envoie-nous tes plus belles photos (et les plus drôles 😄).</p>
+  </header>
+
+  <form class="card" id="form" novalidate>
+    <div class="row">
+      <div class="field">
+        <label for="prenom">Ton prénom</label>
+        <input type="text" id="prenom" required maxlength="40" placeholder="ex. Marie" autocomplete="given-name" autocapitalize="words">
+      </div>
+      <div class="field">
+        <label for="nom">Ton nom</label>
+        <input type="text" id="nom" required maxlength="40" placeholder="ex. Dupont" autocomplete="family-name" autocapitalize="words">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="files">Tes photos <span class="hint">(et petites vidéos si tu veux)</span></label>
+      <div class="drop" id="drop">
+        <strong>📷 Touche ici pour choisir tes photos</strong>
+        <span>ou glisse-les depuis ton ordinateur · plusieurs d'un coup possible</span>
+        <input type="file" id="files" multiple accept="image/*,video/*,.heic,.heif">
+      </div>
+      <ul class="list" id="list"></ul>
+    </div>
+
+    <div class="field">
+      <label for="message">Un petit mot pour Noémie <span class="hint">(facultatif — il pourra être ajouté au diaporama)</span></label>
+      <textarea id="message" maxlength="600" placeholder="Joyeux anniversaire…"></textarea>
+    </div>
+
+    <button type="submit" class="send" id="send" disabled>Envoyer</button>
+    <div class="progress" id="progress"><div></div></div>
+    <div class="msg" id="msg" role="status" aria-live="polite"></div>
+  </form>
+
+  <footer>Chut, c'est une surprise 🤫 — ne lui en parle pas !</footer>
+</main>
+
+<script>
+/* ===================== À PERSONNALISER ===================== */
+var CONFIG = {
+  // URL de ton script Google (voir README.md, étape 2) :
+  scriptUrl: "https://script.google.com/macros/s/AKfycbwy3gfwt54n_vh2-6qnGQkSlQulcx6MnPfhnYf1r58R/exec",
+  tailleMaxMo: 30          // taille max d'un fichier (ne pas dépasser 35)
+};
+/* =========================================================== */
+
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var drop = $("drop"), input = $("files"), list = $("list"), send = $("send"), msg = $("msg");
+  var prenomEl = $("prenom"), nomEl = $("nom"), messageEl = $("message");
+  var bar = $("progress"), barFill = bar.firstElementChild;
+  var items = [];
+  var busy = false;
+
+  try {
+    prenomEl.value = localStorage.getItem("prenom") || "";
+    nomEl.value = localStorage.getItem("nom") || "";
+  } catch (e) {}
+
+  ["dragenter", "dragover"].forEach(function (t) {
+    drop.addEventListener(t, function () { drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (t) {
+    drop.addEventListener(t, function () { drop.classList.remove("over"); });
+  });
+  input.addEventListener("change", function () {
+    addFiles(input.files);
+    try { input.value = ""; } catch (e) {}
+  });
+  [prenomEl, nomEl, messageEl].forEach(function (el) { el.addEventListener("input", refresh); });
+
+  window.addEventListener("beforeunload", function (e) {
+    if (busy) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  function isMedia(file) {
+    return /^(image|video)\//.test(file.type) || /\.(heic|heif|jpe?g|png|gif|webp|mp4|mov|m4v|3gp)$/i.test(file.name);
+  }
+
+  function addFiles(fileList) {
+    setMsg("", "");
+    for (var i = 0; i < fileList.length; i++) {
+      var file = fileList[i];
+      if (!isMedia(file)) continue;
+      var dup = items.some(function (it) { return !it.done && it.file.name === file.name && it.file.size === file.size; });
+      if (!dup) addItem(file);
+    }
+    refresh();
+  }
+
+  function addItem(file) {
+    var li = document.createElement("li");
+    var thumb;
+    var isVideo = /^video\//.test(file.type) || /\.(mp4|mov|m4v|3gp)$/i.test(file.name);
+    var canPreview = /^image\/(jpeg|png|gif|webp)$/.test(file.type) && window.URL && URL.createObjectURL;
+    if (canPreview) {
+      thumb = document.createElement("img");
+      thumb.alt = "";
+      thumb.src = URL.createObjectURL(file);
+    } else {
+      thumb = document.createElement("div");
+      thumb.textContent = isVideo ? "🎬" : "🖼️";
+    }
+    thumb.className = "thumb";
+
+    var meta = document.createElement("div"); meta.className = "meta";
+    var name = document.createElement("div"); name.className = "name"; name.textContent = file.name;
+    var status = document.createElement("div"); status.className = "status";
+    var tooBig = file.size > CONFIG.tailleMaxMo * 1024 * 1024;
+    status.textContent = tooBig ? "Trop lourd (max " + CONFIG.tailleMaxMo + " Mo)" : formatSize(file.size);
+    if (tooBig) status.className = "status err";
+    meta.appendChild(name); meta.appendChild(status);
+
+    var rm = document.createElement("button");
+    rm.type = "button"; rm.className = "remove"; rm.textContent = "✕"; rm.setAttribute("aria-label", "Retirer " + file.name);
+    var item = { file: file, li: li, statusEl: status, done: false, skip: tooBig, rm: rm };
+    rm.onclick = function () {
+      items = items.filter(function (x) { return x !== item; });
+      li.parentNode.removeChild(li);
+      refresh();
+    };
+
+    li.appendChild(thumb); li.appendChild(meta); li.appendChild(rm);
+    list.appendChild(li);
+    items.push(item);
+  }
+
+  function pending() { return items.filter(function (i) { return !i.done && !i.skip; }); }
+
+  function refresh() {
+    var hasSomething = pending().length > 0 || messageEl.value.trim() !== "";
+    send.disabled = busy || !hasSomething;
+  }
+
+  function setMsg(text, cls) { msg.className = "msg" + (cls ? " " + cls : ""); msg.textContent = text; }
+
+  function formatSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + " Mo" : Math.round(b / 1024) + " Ko"; }
+
+  function toBase64(file) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { var s = String(r.result); res(s.slice(s.indexOf(",") + 1)); };
+      r.onerror = function () { rej(r.error); };
+      r.readAsDataURL(file);
+    });
+  }
+
+  function post(payload) {
+    // Pas d'en-tête Content-Type : requête "simple", sans souci CORS avec Google
+    return fetch(CONFIG.scriptUrl, { method: "POST", body: JSON.stringify(payload), redirect: "follow" })
+      .then(function (r) { return r.json(); })
+      .then(function (data) { if (!data.ok) throw new Error(data.error || "Erreur"); return data; });
+  }
+
+  function postWithRetry(payload, tries) {
+    return post(payload).catch(function (err) {
+      if (tries <= 1) throw err;
+      return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return postWithRetry(payload, tries - 1); });
+    });
+  }
+
+  function cleanName(s) { return s.trim().replace(/\s+/g, " "); }
+
+  $("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (busy) return;
+    var prenom = cleanName(prenomEl.value), nom = cleanName(nomEl.value);
+    if (!prenom) { prenomEl.focus(); setMsg("Indique ton prénom 🙂", "err"); return; }
+    if (!nom) { nomEl.focus(); setMsg("Indique ton nom 🙂", "err"); return; }
+    if (CONFIG.scriptUrl.indexOf("COLLE") === 0) { setMsg("Le site n'est pas encore configuré (URL du script manquante).", "err"); return; }
+    try { localStorage.setItem("prenom", prenom); localStorage.setItem("nom", nom); } catch (err) {}
+
+    var message = messageEl.value.trim();
+    var todo = pending();
+    var total = todo.length + (message ? 1 : 0);
+    if (!total) return;
+
+    busy = true; refresh();
+    prenomEl.disabled = nomEl.disabled = true;
+    bar.style.display = "block"; barFill.style.width = "0";
+    setMsg("Envoi en cours… garde la page ouverte 🙏", "");
+
+    var ok = 0, fail = 0, n = 0, msgOk = true;
+    function step() { n++; barFill.style.width = (n / total * 100) + "%"; }
+
+    var first = message
+      ? postWithRetry({ prenom: prenom, nom: nom, message: message }, 3)
+          .then(function () { messageEl.value = ""; }, function () { msgOk = false; })
+          .then(step)
+      : Promise.resolve();
+
+    var queue = todo.slice();
+    function worker() {
+      if (!queue.length) return Promise.resolve();
+      var item = queue.shift();
+      item.rm.disabled = true;
+      item.statusEl.className = "status"; item.statusEl.textContent = "Envoi…";
+      return toBase64(item.file)
+        .then(function (b64) {
+          return postWithRetry({
+            prenom: prenom, nom: nom, name: item.file.name,
+            type: item.file.type || "application/octet-stream", file: b64
+          }, 3);
+        })
+        .then(function () {
+          item.done = true; ok++;
+          item.statusEl.className = "status ok"; item.statusEl.textContent = "✓ Envoyée";
+        }, function (err) {
+          fail++; item.rm.disabled = false;
+          item.statusEl.className = "status err"; item.statusEl.textContent = "Échec – réessaie";
+          if (window.console) console.error(err);
+        })
+        .then(function () { step(); return worker(); });
+    }
+
+    // Le mot d'abord (il crée le dossier de la personne), puis 2 photos à la fois
+    first.then(function () { return Promise.all([worker(), worker()]); }).then(function () {
+      busy = false;
+      prenomEl.disabled = nomEl.disabled = false;
+      refresh();
+      if (fail === 0 && msgOk) {
+        var parts = [];
+        if (ok) parts.push(ok + " fichier" + (ok > 1 ? "s" : "") + " envoyé" + (ok > 1 ? "s" : ""));
+        if (message) parts.push("ton petit mot est bien reçu");
+        setMsg("Merci " + prenom + " ! " + parts.join(" et ") + " 💖 Tu peux en ajouter d'autres.", "ok");
+      } else {
+        setMsg("Certains envois ont échoué (" + (fail + (msgOk ? 0 : 1)) + "). Vérifie ta connexion et clique à nouveau sur « Envoyer ».", "err");
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
